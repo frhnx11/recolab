@@ -1,0 +1,285 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum UserRole {
+  STUDENT
+  RESEARCHER
+  INSTITUTE
+}
+
+enum AccountStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+// ============================================
+// CORE AUTH MODELS
+// ============================================
+
+model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  emailVerified DateTime?
+  name          String?
+  image         String?
+  password      String?
+  role          UserRole
+  status        AccountStatus @default(PENDING_VERIFICATION)
+
+  accounts      Account[]
+  sessions      Session[]
+
+  studentProfile    StudentProfile?
+  researcherProfile ResearcherProfile?
+  instituteProfile  InstituteProfile?
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  lastLoginAt   DateTime?
+
+  @@index([email])
+  @@index([role])
+  @@index([status])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expires])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  type       String   @default("email")
+
+  @@unique([identifier, token])
+  @@index([expires])
+}
+
+// ============================================
+// ROLE-SPECIFIC PROFILE MODELS
+// ============================================
+
+model StudentProfile {
+  id                 String    @id @default(cuid())
+  userId             String    @unique
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  university         String?
+  department         String?
+  major              String?
+  degree             String?
+  enrollmentYear     Int?
+  expectedGraduation Int?
+  studentId          String?
+
+  researchInterests  String[]
+  skills             String[]
+
+  bio                String?   @db.Text
+  linkedinUrl        String?
+  githubUrl          String?
+  portfolioUrl       String?
+
+  isVerified         Boolean   @default(false)
+  verifiedAt         DateTime?
+
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([university])
+  @@index([isVerified])
+}
+
+model ResearcherProfile {
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  institution         String?
+  department          String?
+  title               String?
+  position            String?
+
+  researchAreas       String[]
+
+  // OpenAlex Integration
+  openAlexId          String?   @unique
+  openAlexData        Json?
+  openAlexSyncedAt    DateTime?
+
+  // Stats (from OpenAlex or manual)
+  worksCount          Int       @default(0)
+  citedByCount        Int       @default(0)
+  hIndex              Int?
+  i10Index            Int?
+  twoYearMeanCitedness Float?
+
+  orcidId             String?   @unique
+  scopusId            String?
+  googleScholarId     String?
+
+  bio                 String?   @db.Text
+  website             String?
+  linkedinUrl         String?
+  twitterUrl          String?
+
+  labName             String?
+  acceptingStudents   Boolean   @default(false)
+  fundedPositions     Int       @default(0)
+
+  isVerified          Boolean   @default(false)
+  verifiedAt          DateTime?
+  verificationMethod  String?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  // Relations
+  publications        Publication[]
+  affiliationHistory  AffiliationHistory[]
+
+  @@index([institution])
+  @@index([isVerified])
+  @@index([acceptingStudents])
+  @@index([openAlexId])
+}
+
+model Publication {
+  id                  String    @id @default(cuid())
+  researcherId        String
+  researcher          ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+
+  // OpenAlex Data
+  openAlexId          String    @unique
+  doi                 String?
+  title               String
+  abstract            String?   @db.Text
+  publicationDate     DateTime?
+  publicationYear     Int?
+  type                String?
+
+  // Metrics
+  citedByCount        Int       @default(0)
+  fwci                Float?
+
+  // Source
+  journalName         String?
+  journalOpenAlexId   String?
+
+  // Open Access
+  isOpenAccess        Boolean   @default(false)
+  oaUrl               String?
+
+  // Topics & Keywords (stored as JSON)
+  topics              Json?
+  keywords            Json?
+
+  // Co-authors (stored as JSON)
+  coauthors           Json?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([researcherId])
+  @@index([publicationYear])
+  @@index([citedByCount])
+}
+
+model AffiliationHistory {
+  id                    String    @id @default(cuid())
+  researcherId          String
+  researcher            ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+
+  institutionName       String
+  institutionOpenAlexId String?
+  ror                   String?
+  countryCode           String?
+  type                  String?
+  years                 Int[]
+
+  createdAt             DateTime  @default(now())
+
+  @@index([researcherId])
+}
+
+model InstituteProfile {
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  institutionName     String
+  institutionType     String?
+  country             String?
+  city                String?
+  address             String?
+
+  contactEmail        String?
+  contactPhone        String?
+  website             String?
+
+  description         String?   @db.Text
+  logoUrl             String?
+  bannerUrl           String?
+  foundedYear         Int?
+
+  researcherCount     Int       @default(0)
+  studentCount        Int       @default(0)
+  departmentCount     Int       @default(0)
+
+  linkedinUrl         String?
+  twitterUrl          String?
+
+  isVerified          Boolean   @default(false)
+  verifiedAt          DateTime?
+  verificationDocUrl  String?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([institutionName])
+  @@index([country])
+  @@index([isVerified])
+}
