@@ -5,6 +5,7 @@ import {
   transformAuthorData,
   transformAffiliations,
   transformWorks,
+  transformTopics,
 } from "@/lib/openalex/import";
 import { hashPassword } from "@/lib/utils/password";
 import { z } from "zod";
@@ -49,6 +50,7 @@ export async function POST(request: NextRequest) {
     const author = await getAuthor(validated.openAlexId);
     const authorData = transformAuthorData(author);
     const affiliations = transformAffiliations(author);
+    const topics = transformTopics(author);
 
     // Fetch publications (limit to 200 for initial import)
     const works = await getAllAuthorWorks(validated.openAlexId, 200);
@@ -91,19 +93,61 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // Create affiliation history
+      // Create affiliation history with Institute references
       if (affiliations.length > 0) {
-        await tx.affiliationHistory.createMany({
-          data: affiliations.map((aff) => ({
-            researcherId: profile.id,
-            institutionName: aff.institutionName,
-            institutionOpenAlexId: aff.institutionOpenAlexId,
-            ror: aff.ror,
-            countryCode: aff.countryCode,
-            type: aff.type,
-            years: aff.years,
-          })),
-        });
+        for (const aff of affiliations) {
+          // Upsert Institute - check by openAlexId first, then by ror
+          let institute = null;
+
+          if (aff.institutionOpenAlexId) {
+            institute = await tx.institute.upsert({
+              where: { openAlexId: aff.institutionOpenAlexId },
+              update: {}, // Don't update existing institutes
+              create: {
+                name: aff.institutionName,
+                openAlexId: aff.institutionOpenAlexId,
+                ror: aff.ror,
+                countryCode: aff.countryCode,
+                type: aff.type,
+              },
+            });
+          } else if (aff.ror) {
+            institute = await tx.institute.upsert({
+              where: { ror: aff.ror },
+              update: {},
+              create: {
+                name: aff.institutionName,
+                ror: aff.ror,
+                countryCode: aff.countryCode,
+                type: aff.type,
+              },
+            });
+          } else {
+            // No unique identifier, create new institute
+            institute = await tx.institute.create({
+              data: {
+                name: aff.institutionName,
+                countryCode: aff.countryCode,
+                type: aff.type,
+              },
+            });
+          }
+
+          // Create AffiliationHistory linking to Institute
+          await tx.affiliationHistory.create({
+            data: {
+              researcherId: profile.id,
+              instituteId: institute.id,
+              years: aff.years,
+              // Keep legacy fields for now (can be removed in future migration)
+              institutionName: aff.institutionName,
+              institutionOpenAlexId: aff.institutionOpenAlexId,
+              ror: aff.ror,
+              countryCode: aff.countryCode,
+              type: aff.type,
+            },
+          });
+        }
       }
 
       // Create publications
@@ -131,6 +175,36 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // Create research topics with ResearcherTopic junction
+      if (topics.length > 0) {
+        for (const topic of topics) {
+          // Upsert ResearchTopic
+          const researchTopic = await tx.researchTopic.upsert({
+            where: { openAlexId: topic.openAlexId },
+            update: {}, // Don't update existing topics
+            create: {
+              name: topic.name,
+              openAlexId: topic.openAlexId,
+              subfield: topic.subfield,
+              subfieldId: topic.subfieldId,
+              field: topic.field,
+              fieldId: topic.fieldId,
+              domain: topic.domain,
+              domainId: topic.domainId,
+            },
+          });
+
+          // Create ResearcherTopic junction with works count
+          await tx.researcherTopic.create({
+            data: {
+              researcherId: profile.id,
+              topicId: researchTopic.id,
+              worksCount: topic.count,
+            },
+          });
+        }
+      }
+
       return newUser;
     });
 
@@ -141,6 +215,7 @@ export async function POST(request: NextRequest) {
         stats: {
           publicationsImported: publications.length,
           affiliationsImported: affiliations.length,
+          topicsImported: topics.length,
         },
       },
       { status: 201 }

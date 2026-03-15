@@ -87,7 +87,7 @@ export function ProfileTabs({
     <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-sm overflow-hidden">
       {/* Tab navigation */}
       <div className="border-b border-zinc-200 bg-zinc-50/50 px-6">
-        <nav className="flex gap-1 -mb-px">
+        <nav className="flex -mb-px">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const count = getCount(tab.id);
@@ -98,7 +98,7 @@ export function ProfileTabs({
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  "relative flex items-center gap-2 px-4 py-4 text-sm font-medium transition-all duration-200",
+                  "relative flex-1 flex items-center justify-center gap-2 px-4 py-4 text-sm font-medium transition-all duration-200",
                   isActive
                     ? "text-zinc-900"
                     : "text-zinc-500 hover:text-zinc-700"

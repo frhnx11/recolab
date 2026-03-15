@@ -22,11 +22,13 @@ const baseSignupSchema = z.object({
 
 export const studentSignupSchema = baseSignupSchema
   .extend({
-    university: z.string().optional(),
+    instituteId: z.string().optional(),
+    instituteName: z.string().optional(),
+    degree: z.string().optional(),
+    yearOfStudy: z.string().optional(),
     department: z.string().optional(),
-    major: z.string().optional(),
-    degree: z.enum(["BSc", "MSc", "PhD", "Other"]).optional(),
-    enrollmentYear: z.number().min(1900).max(2100).optional(),
+    topicIds: z.array(z.string()).optional(),
+    topicNames: z.array(z.string()).optional(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",

@@ -1,25 +1,45 @@
-import { BadgeCheck, ExternalLink, Pencil } from "lucide-react";
+import { BadgeCheck, ExternalLink, Pencil, Users } from "lucide-react";
+import { FollowButton } from "./follow-button";
+import { MessageButton } from "@/components/messages/message-button";
 
 interface ProfileHeaderProps {
   name: string;
   institution: string | null;
+  department: string | null;
   title: string | null;
   isVerified: boolean;
   orcidId: string | null;
   image?: string | null;
   showEditButton?: boolean;
   onEditClick?: () => void;
+  followersCount?: number;
+  followingCount?: number;
+  showFollowButton?: boolean;
+  targetUserId?: string;
+  initialIsFollowing?: boolean;
+  onFollowersClick?: () => void;
+  onFollowingClick?: () => void;
+  onFollowChange?: (following: boolean, followersCount: number, followingCount: number) => void;
 }
 
 export function ProfileHeader({
   name,
   institution,
+  department,
   title,
   isVerified,
   orcidId,
   image,
   showEditButton = false,
   onEditClick,
+  followersCount,
+  followingCount,
+  showFollowButton = false,
+  targetUserId,
+  initialIsFollowing = false,
+  onFollowersClick,
+  onFollowingClick,
+  onFollowChange,
 }: ProfileHeaderProps) {
   const initials = name
     .split(" ")
@@ -68,9 +88,14 @@ export function ProfileHeader({
               </h1>
             </div>
 
-            {(institution || title) && (
+            {(institution || department || title) && (
               <p className="mt-2 text-base text-zinc-600 font-medium">
-                {[title, institution].filter(Boolean).join(" at ")}
+                {title && <span>{title}</span>}
+                {title && (department || institution) && <span>, </span>}
+                {department && <span>{department}</span>}
+                {department && institution && <span> at </span>}
+                {!department && title && institution && <span> at </span>}
+                {institution && <span>{institution}</span>}
               </p>
             )}
 
@@ -103,6 +128,23 @@ export function ProfileHeader({
                   <ExternalLink className="h-3 w-3 opacity-50 group-hover:opacity-100 transition-opacity" />
                 </a>
               )}
+              {followersCount !== undefined && (
+                <button
+                  onClick={onFollowersClick}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-100 text-zinc-700 text-sm font-medium hover:bg-zinc-200 transition-all duration-200"
+                >
+                  <Users className="h-4 w-4" />
+                  <span className="font-semibold">{followersCount}</span> Followers
+                </button>
+              )}
+              {followingCount !== undefined && (
+                <button
+                  onClick={onFollowingClick}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-100 text-zinc-700 text-sm font-medium hover:bg-zinc-200 transition-all duration-200"
+                >
+                  <span className="font-semibold">{followingCount}</span> Following
+                </button>
+              )}
             </div>
           </div>
 
@@ -115,6 +157,18 @@ export function ProfileHeader({
               <Pencil className="h-4 w-4" />
               Edit Profile
             </button>
+          )}
+
+          {/* Follow + Message Buttons (top-right on other users' profiles) */}
+          {showFollowButton && targetUserId && (
+            <div className="absolute top-6 right-6 flex items-center gap-2">
+              <FollowButton
+                targetUserId={targetUserId}
+                initialIsFollowing={initialIsFollowing}
+                onFollowChange={onFollowChange}
+              />
+              <MessageButton targetUserId={targetUserId} targetUserRole="RESEARCHER" />
+            </div>
           )}
         </div>
       </div>

@@ -1,9 +1,18 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Loader2, X, Check, AlertCircle, User, Lock, Eye, EyeOff } from "lucide-react";
+import { Camera, Loader2, X, Check, AlertCircle, User, Lock, Eye, EyeOff, Building2, Search, GraduationCap, ChevronDown } from "lucide-react";
+import { DEPARTMENTS } from "@/lib/constants/departments";
 import { cn } from "@/lib/utils";
+
+interface Institute {
+  id: string;
+  name: string;
+  countryCode: string | null;
+  type: string | null;
+  city: string | null;
+}
 
 interface EditProfileModalProps {
   isOpen: boolean;
@@ -13,12 +22,18 @@ interface EditProfileModalProps {
     name: string | null;
     image: string | null;
   };
+  currentInstitute?: {
+    id: string;
+    name: string;
+  } | null;
+  department?: string | null;
 }
 
-export function EditProfileModal({ isOpen, onClose, user }: EditProfileModalProps) {
+export function EditProfileModal({ isOpen, onClose, user, currentInstitute, department: initialDepartment }: EditProfileModalProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const instituteSearchRef = useRef<HTMLDivElement>(null);
 
   const [name, setName] = useState(user.name || "");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -30,6 +45,18 @@ export function EditProfileModal({ isOpen, onClose, user }: EditProfileModalProp
 
   const [avatarPreview, setAvatarPreview] = useState<string | null>(user.image);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+
+  // Institute search state
+  const [selectedInstitute, setSelectedInstitute] = useState<Institute | null>(
+    currentInstitute ? { ...currentInstitute, countryCode: null, type: null, city: null } : null
+  );
+  const [instituteQuery, setInstituteQuery] = useState("");
+  const [instituteResults, setInstituteResults] = useState<Institute[]>([]);
+  const [isSearchingInstitutes, setIsSearchingInstitutes] = useState(false);
+  const [showInstituteDropdown, setShowInstituteDropdown] = useState(false);
+
+  // Department state
+  const [department, setDepartment] = useState<string>(initialDepartment || "");
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,13 +78,20 @@ export function EditProfileModal({ isOpen, onClose, user }: EditProfileModalProp
       setConfirmPassword("");
       setAvatarPreview(user.image);
       setAvatarFile(null);
+      setSelectedInstitute(
+        currentInstitute ? { ...currentInstitute, countryCode: null, type: null, city: null } : null
+      );
+      setInstituteQuery("");
+      setInstituteResults([]);
+      setShowInstituteDropdown(false);
+      setDepartment(initialDepartment || "");
       setError(null);
       setSuccess(null);
       setShowCurrentPassword(false);
       setShowNewPassword(false);
       setShowConfirmPassword(false);
     }
-  }, [isOpen, user]);
+  }, [isOpen, user, currentInstitute, initialDepartment]);
 
   // Prevent body scroll when modal is open
   useEffect(() => {
@@ -81,6 +115,60 @@ export function EditProfileModal({ isOpen, onClose, user }: EditProfileModalProp
     document.addEventListener("keydown", handleEscape);
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, isLoading, onClose]);
+
+  // Close institute dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (instituteSearchRef.current && !instituteSearchRef.current.contains(e.target as Node)) {
+        setShowInstituteDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Search institutes with debounce
+  const searchInstitutes = useCallback(async (query: string) => {
+    if (query.length < 2) {
+      setInstituteResults([]);
+      return;
+    }
+
+    setIsSearchingInstitutes(true);
+    try {
+      const res = await fetch(`/api/institutes/search?q=${encodeURIComponent(query)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setInstituteResults(data.institutes);
+      }
+    } catch (err) {
+      console.error("Institute search error:", err);
+    } finally {
+      setIsSearchingInstitutes(false);
+    }
+  }, []);
+
+  // Debounced search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (instituteQuery) {
+        searchInstitutes(instituteQuery);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [instituteQuery, searchInstitutes]);
+
+  const handleInstituteSelect = (institute: Institute) => {
+    setSelectedInstitute(institute);
+    setInstituteQuery("");
+    setShowInstituteDropdown(false);
+    setInstituteResults([]);
+  };
+
+  const handleClearInstitute = () => {
+    setSelectedInstitute(null);
+    setInstituteQuery("");
+  };
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -136,13 +224,25 @@ export function EditProfileModal({ isOpen, onClose, user }: EditProfileModalProp
         }
       }
 
-      const updates: Record<string, string> = {};
+      const updates: Record<string, string | null> = {};
       if (name !== user.name) {
         updates.name = name;
       }
       if (newPassword) {
         updates.currentPassword = currentPassword;
         updates.newPassword = newPassword;
+      }
+
+      // Check if institute changed
+      const originalInstituteId = currentInstitute?.id || null;
+      const newInstituteId = selectedInstitute?.id || null;
+      if (newInstituteId !== originalInstituteId) {
+        updates.currentInstituteId = newInstituteId;
+      }
+
+      // Check if department changed
+      if (department !== (initialDepartment || "")) {
+        updates.department = department || null;
       }
 
       if (Object.keys(updates).length > 0) {
@@ -294,6 +394,109 @@ export function EditProfileModal({ isOpen, onClose, user }: EditProfileModalProp
                     placeholder="Your name"
                     className="w-full pl-11 pr-4 py-3 bg-zinc-50 border border-zinc-200 rounded-xl text-sm placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-300 transition-all duration-200"
                   />
+                </div>
+              </div>
+
+              {/* Divider */}
+              <div className="h-px bg-zinc-100" />
+
+              {/* Current Institute Field */}
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold text-zinc-900">
+                  Current Institute
+                </label>
+                <p className="text-xs text-zinc-500">
+                  Select your current affiliated institution.
+                </p>
+                <div ref={instituteSearchRef} className="relative">
+                  {selectedInstitute ? (
+                    <div className="flex items-center gap-3 px-4 py-3 bg-zinc-50 border border-zinc-200 rounded-xl">
+                      <Building2 className="h-4 w-4 text-zinc-500 flex-shrink-0" />
+                      <span className="flex-1 text-sm text-zinc-900 truncate">
+                        {selectedInstitute.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleClearInstitute}
+                        className="p-1 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-200 rounded-lg transition-colors"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                      <input
+                        type="text"
+                        value={instituteQuery}
+                        onChange={(e) => {
+                          setInstituteQuery(e.target.value);
+                          setShowInstituteDropdown(true);
+                        }}
+                        onFocus={() => setShowInstituteDropdown(true)}
+                        placeholder="Search institutes..."
+                        className="w-full pl-11 pr-4 py-3 bg-zinc-50 border border-zinc-200 rounded-xl text-sm placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-300 transition-all duration-200"
+                      />
+                      {isSearchingInstitutes && (
+                        <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 animate-spin" />
+                      )}
+                    </>
+                  )}
+
+                  {/* Search Results Dropdown */}
+                  {showInstituteDropdown && !selectedInstitute && (instituteResults.length > 0 || instituteQuery.length >= 2) && (
+                    <div className="absolute z-10 mt-2 w-full bg-white border border-zinc-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
+                      {instituteResults.length > 0 ? (
+                        instituteResults.map((institute) => (
+                          <button
+                            key={institute.id}
+                            type="button"
+                            onClick={() => handleInstituteSelect(institute)}
+                            className="w-full px-4 py-3 text-left hover:bg-zinc-50 flex items-center gap-3 border-b border-zinc-100 last:border-b-0 transition-colors"
+                          >
+                            <Building2 className="h-4 w-4 text-zinc-400 flex-shrink-0" />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-zinc-900 truncate">
+                                {institute.name}
+                              </p>
+                              {(institute.city || institute.countryCode) && (
+                                <p className="text-xs text-zinc-500 truncate">
+                                  {[institute.city, institute.countryCode].filter(Boolean).join(", ")}
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="px-4 py-3 text-sm text-zinc-500 text-center">
+                          No institutes found
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Department Field */}
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold text-zinc-900">
+                  Department
+                </label>
+                <div className="relative">
+                  <GraduationCap className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
+                  <select
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    className="w-full pl-11 pr-10 py-3 bg-zinc-50 border border-zinc-200 rounded-xl text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-300 transition-all duration-200 appearance-none cursor-pointer"
+                  >
+                    <option value="">Select department...</option>
+                    {DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
                 </div>
               </div>
 

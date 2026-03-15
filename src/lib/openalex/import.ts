@@ -5,6 +5,18 @@ import type {
   ImportedAffiliation,
 } from "./types";
 
+export interface ImportedTopic {
+  openAlexId: string;
+  name: string;
+  count: number;
+  subfield: string;
+  subfieldId: string;
+  field: string;
+  fieldId: string;
+  domain: string;
+  domainId: string;
+}
+
 /**
  * Convert OpenAlex inverted index abstract to plain text
  */
@@ -60,6 +72,45 @@ export function transformAffiliations(
     countryCode: affiliation.institution.country_code,
     type: affiliation.institution.type,
     years: affiliation.years.sort((a, b) => b - a), // Sort descending
+  }));
+}
+
+interface OpenAlexAuthorTopic {
+  id: string;
+  display_name: string;
+  count: number;
+  subfield: {
+    id: string;
+    display_name: string;
+  };
+  field: {
+    id: string;
+    display_name: string;
+  };
+  domain: {
+    id: string;
+    display_name: string;
+  };
+}
+
+/**
+ * Transform OpenAlex author topics for database storage
+ */
+export function transformTopics(author: OpenAlexAuthor): ImportedTopic[] {
+  // Topics are in the raw author data
+  const authorWithTopics = author as OpenAlexAuthor & { topics?: OpenAlexAuthorTopic[] };
+  if (!authorWithTopics.topics) return [];
+
+  return authorWithTopics.topics.map((topic) => ({
+    openAlexId: topic.id,
+    name: topic.display_name,
+    count: topic.count,
+    subfield: topic.subfield.display_name,
+    subfieldId: topic.subfield.id,
+    field: topic.field.display_name,
+    fieldId: topic.field.id,
+    domain: topic.domain.display_name,
+    domainId: topic.domain.id,
   }));
 }
 

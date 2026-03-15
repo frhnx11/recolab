@@ -18,6 +18,7 @@ enum UserRole {
   STUDENT
   RESEARCHER
   INSTITUTE
+  ADMIN
 }
 
 enum AccountStatus {
@@ -47,6 +48,12 @@ model User {
   studentProfile    StudentProfile?
   researcherProfile ResearcherProfile?
   instituteProfile  InstituteProfile?
+
+  followers  Follow[] @relation("UserFollowers")
+  following  Follow[] @relation("UserFollowing")
+
+  conversationParticipants  ConversationParticipant[]
+  messagesSent              Message[] @relation("MessagesSent")
 
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
@@ -107,10 +114,15 @@ model StudentProfile {
   userId             String    @unique
   user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Institute relation
+  currentInstituteId String?
+  currentInstitute   Institute? @relation("StudentInstitute", fields: [currentInstituteId], references: [id])
+
   university         String?
   department         String?
   major              String?
   degree             String?
+  yearOfStudy        String?
   enrollmentYear     Int?
   expectedGraduation Int?
   studentId          String?
@@ -131,6 +143,7 @@ model StudentProfile {
 
   @@index([university])
   @@index([isVerified])
+  @@index([currentInstituteId])
 }
 
 model ResearcherProfile {
@@ -138,7 +151,11 @@ model ResearcherProfile {
   userId              String    @unique
   user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  institution         String?
+  // Current institute (separate from affiliation history)
+  currentInstituteId  String?
+  currentInstitute    Institute? @relation("CurrentInstitute", fields: [currentInstituteId], references: [id])
+
+  institution         String?   // Legacy text field
   department          String?
   title               String?
   position            String?
@@ -180,6 +197,9 @@ model ResearcherProfile {
   // Relations
   publications        Publication[]
   affiliationHistory  AffiliationHistory[]
+  researcherTopics    ResearcherTopic[]
+  createdProjects     Project[]              @relation("ProjectCreator")
+  projectCollaborations ProjectCollaborator[]
 
   @@index([institution])
   @@index([isVerified])
@@ -228,27 +248,66 @@ model Publication {
   @@index([citedByCount])
 }
 
+model Institute {
+  id              String    @id @default(cuid())
+
+  name            String
+  openAlexId      String?   @unique
+  ror             String?   @unique
+  countryCode     String?
+  type            String?   // education, company, healthcare, etc.
+
+  // Optional enrichment data
+  city            String?
+  website         String?
+  logoUrl         String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  affiliations    AffiliationHistory[]
+  currentResearchers ResearcherProfile[] @relation("CurrentInstitute")
+  currentStudents    StudentProfile[]    @relation("StudentInstitute")
+  accountProfile     InstituteProfile?   @relation("InstituteAccount")
+
+  @@index([name])
+  @@index([countryCode])
+  @@index([type])
+}
+
 model AffiliationHistory {
   id                    String    @id @default(cuid())
   researcherId          String
   researcher            ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
 
-  institutionName       String
+  // Link to Institute (optional initially for migration)
+  instituteId           String?
+  institute             Institute? @relation(fields: [instituteId], references: [id])
+
+  // Legacy fields - will be removed after migration
+  institutionName       String?
   institutionOpenAlexId String?
   ror                   String?
   countryCode           String?
   type                  String?
+
   years                 Int[]
 
   createdAt             DateTime  @default(now())
 
   @@index([researcherId])
+  @@index([instituteId])
 }
 
 model InstituteProfile {
   id                  String    @id @default(cuid())
   userId              String    @unique
   user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Link to Institute record (OpenAlex affiliation)
+  instituteId         String?   @unique
+  institute           Institute? @relation("InstituteAccount", fields: [instituteId], references: [id])
 
   institutionName     String
   institutionType     String?
@@ -282,4 +341,172 @@ model InstituteProfile {
   @@index([institutionName])
   @@index([country])
   @@index([isVerified])
+}
+
+// ============================================
+// RESEARCH TOPICS
+// ============================================
+
+model ResearchTopic {
+  id              String    @id @default(cuid())
+
+  name            String
+  openAlexId      String    @unique
+
+  // Topic hierarchy from OpenAlex
+  subfield        String?
+  subfieldId      String?
+  field           String?
+  fieldId         String?
+  domain          String?
+  domainId        String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  researchers     ResearcherTopic[]
+
+  @@index([name])
+  @@index([field])
+  @@index([domain])
+}
+
+model ResearcherTopic {
+  id              String    @id @default(cuid())
+
+  researcherId    String
+  researcher      ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+
+  topicId         String
+  topic           ResearchTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  // Number of works by this researcher in this topic
+  worksCount      Int       @default(0)
+
+  createdAt       DateTime  @default(now())
+
+  @@unique([researcherId, topicId])
+  @@index([researcherId])
+  @@index([topicId])
+  @@index([worksCount])
+}
+
+// ============================================
+// SOCIAL / FOLLOW
+// ============================================
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower    User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+// ============================================
+// MESSAGING
+// ============================================
+
+model Conversation {
+  id            String    @id @default(cuid())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  participants  ConversationParticipant[]
+  messages      Message[]
+
+  @@index([updatedAt])
+}
+
+model ConversationParticipant {
+  id              String       @id @default(cuid())
+  conversationId  String
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt      DateTime     @default(now())
+  createdAt       DateTime     @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@index([conversationId])
+}
+
+model Message {
+  id              String       @id @default(cuid())
+  conversationId  String
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId        String
+  sender          User         @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+  content         String       @db.Text
+  createdAt       DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+}
+
+// ============================================
+// PROJECTS
+// ============================================
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  COMPLETED
+  ON_HOLD
+}
+
+model Project {
+  id              String        @id @default(cuid())
+  createdById     String
+  createdBy       ResearcherProfile @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  title           String
+  description     String?       @db.Text
+  status          ProjectStatus @default(PLANNING)
+
+  startDate       DateTime?
+  endDate         DateTime?
+
+  // Funding
+  fundingSource   String?
+  fundingAmount   Float?
+  fundingCurrency String?       @default("USD")
+
+  // Links
+  repositoryUrl   String?
+  paperUrl        String?
+  websiteUrl      String?
+
+  // Tags
+  tags            String[]
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  collaborators   ProjectCollaborator[]
+
+  @@index([createdById])
+  @@index([status])
+}
+
+model ProjectCollaborator {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  researcherId    String
+  researcher      ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+  role            String   @default("COLLABORATOR")
+  createdAt       DateTime @default(now())
+
+  @@unique([projectId, researcherId])
+  @@index([projectId])
+  @@index([researcherId])
 }

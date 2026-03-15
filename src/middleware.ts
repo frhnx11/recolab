@@ -33,6 +33,54 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
+  // Role-based route guards
+  if (isLoggedIn && token?.role) {
+    const researcherOnlyRoutes = ["/dashboard/projects", "/dashboard/instruments", "/dashboard/student-portal"];
+    const studentOnlyRoutes: string[] = [];
+    const adminOnlyRoutes = ["/dashboard/admin"];
+    const instituteOnlyRoutes = ["/dashboard/institute"];
+
+    const isResearcherRoute = researcherOnlyRoutes.some(
+      (r) => pathname === r || pathname.startsWith(r + "/")
+    );
+    const isStudentRoute = studentOnlyRoutes.some(
+      (r) => pathname === r || pathname.startsWith(r + "/")
+    );
+    const isAdminRoute = adminOnlyRoutes.some(
+      (r) => pathname === r || pathname.startsWith(r + "/")
+    );
+    const isInstituteRoute = instituteOnlyRoutes.some(
+      (r) => pathname === r || pathname.startsWith(r + "/")
+    );
+
+    // Non-admin users cannot access admin routes
+    if (isAdminRoute && token.role !== "ADMIN") {
+      return NextResponse.redirect(new URL("/dashboard/home", request.url));
+    }
+
+    // Non-institute users cannot access institute routes
+    if (isInstituteRoute && token.role !== "INSTITUTE") {
+      return NextResponse.redirect(new URL("/dashboard/home", request.url));
+    }
+
+    // Admin users can only access admin routes
+    if (token.role === "ADMIN" && pathname.startsWith("/dashboard") && !isAdminRoute && pathname !== "/dashboard") {
+      return NextResponse.redirect(new URL("/dashboard/admin", request.url));
+    }
+
+    // Institute users can only access institute routes
+    if (token.role === "INSTITUTE" && pathname.startsWith("/dashboard") && !isInstituteRoute && pathname !== "/dashboard") {
+      return NextResponse.redirect(new URL("/dashboard/institute", request.url));
+    }
+
+    if (isResearcherRoute && token.role !== "RESEARCHER") {
+      return NextResponse.redirect(new URL("/dashboard/home", request.url));
+    }
+    if (isStudentRoute && token.role !== "STUDENT") {
+      return NextResponse.redirect(new URL("/dashboard/home", request.url));
+    }
+  }
+
   return NextResponse.next();
 }
 

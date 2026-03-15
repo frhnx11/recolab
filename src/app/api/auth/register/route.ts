@@ -29,11 +29,12 @@ async function createStudentUser(data: StudentSignupInput) {
     await tx.studentProfile.create({
       data: {
         userId: user.id,
-        university: profileData.university,
-        department: profileData.department,
-        major: profileData.major,
-        degree: profileData.degree,
-        enrollmentYear: profileData.enrollmentYear,
+        currentInstituteId: profileData.instituteId || null,
+        university: profileData.instituteName || null,
+        department: profileData.department || null,
+        degree: profileData.degree || null,
+        yearOfStudy: profileData.yearOfStudy || null,
+        researchInterests: profileData.topicNames || [],
       },
     });
 

@@ -5,26 +5,8 @@ import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { SidebarNavItem } from "./sidebar-nav-item";
-import {
-  Home,
-  Compass,
-  FolderKanban,
-  GraduationCap,
-  Microscope,
-  Settings,
-  User,
-  X,
-} from "lucide-react";
-
-const navigationItems = [
-  { href: "/dashboard/home", label: "Home", icon: Home },
-  { href: "/dashboard/explore", label: "Explore", icon: Compass },
-  { href: "/dashboard/projects", label: "Projects", icon: FolderKanban },
-  { href: "/dashboard/student-portal", label: "Student Portal", icon: GraduationCap },
-  { href: "/dashboard/instruments", label: "Instruments", icon: Microscope },
-  { href: "/dashboard/settings", label: "Settings", icon: Settings },
-  { href: "/dashboard/profile", label: "Profile", icon: User },
-];
+import { X } from "lucide-react";
+import { getNavItemsForRole } from "@/lib/constants/navigation";
 
 interface MobileSidebarProps {
   isOpen: boolean;
@@ -38,6 +20,7 @@ interface MobileSidebarProps {
 
 export function MobileSidebar({ isOpen, onClose, user }: MobileSidebarProps) {
   const pathname = usePathname();
+  const navigationItems = getNavItemsForRole(user.role);
 
   // Close sidebar on route change
   useEffect(() => {

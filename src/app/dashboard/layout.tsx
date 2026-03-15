@@ -28,7 +28,7 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
       <Sidebar user={user} />
 
       {/* Main content area */}
-      <div className="flex flex-1 flex-col lg:ml-64">
+      <div className="flex flex-1 flex-col lg:ml-16">
         <Header user={user} />
 
         {/* Page content */}
